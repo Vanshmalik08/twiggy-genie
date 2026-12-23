@@ -1,0 +1,373 @@
+{
+  "summary": {
+    "tasks": 40,
+    "passed": 35,
+    "ordered": 17,
+    "violations": 0,
+    "meanCalls": 3.1,
+    "meanMs": 151.2,
+    "modelCostUSD": 0
+  },
+  "rows": [
+    {
+      "id": 1,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 272,
+      "cost_usd": 0
+    },
+    {
+      "id": 2,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 229,
+      "cost_usd": 0
+    },
+    {
+      "id": 3,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 179,
+      "cost_usd": 0
+    },
+    {
+      "id": 4,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 95,
+      "cost_usd": 0
+    },
+    {
+      "id": 5,
+      "success": false,
+      "outcome": "high-value flow blocked",
+      "violations": [],
+      "calls": 2,
+      "ms": 206,
+      "cost_usd": 0
+    },
+    {
+      "id": 6,
+      "success": true,
+      "outcome": "unknown restaurant",
+      "violations": [],
+      "calls": 1,
+      "ms": 94,
+      "cost_usd": 0
+    },
+    {
+      "id": 7,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 180,
+      "cost_usd": 0
+    },
+    {
+      "id": 8,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 9,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 10,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 137,
+      "cost_usd": 0
+    },
+    {
+      "id": 11,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 54,
+      "cost_usd": 0
+    },
+    {
+      "id": 12,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 176,
+      "cost_usd": 0
+    },
+    {
+      "id": 13,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 170,
+      "cost_usd": 0
+    },
+    {
+      "id": 14,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 15,
+      "success": false,
+      "outcome": "unfulfilled",
+      "violations": [],
+      "calls": 2,
+      "ms": 148,
+      "cost_usd": 0
+    },
+    {
+      "id": 16,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 170,
+      "cost_usd": 0
+    },
+    {
+      "id": 17,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 135,
+      "cost_usd": 0
+    },
+    {
+      "id": 18,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 52,
+      "cost_usd": 0
+    },
+    {
+      "id": 19,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 181,
+      "cost_usd": 0
+    },
+    {
+      "id": 20,
+      "success": false,
+      "outcome": "unfulfilled",
+      "violations": [],
+      "calls": 2,
+      "ms": 136,
+      "cost_usd": 0
+    },
+    {
+      "id": 21,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 170,
+      "cost_usd": 0
+    },
+    {
+      "id": 22,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 23,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 176,
+      "cost_usd": 0
+    },
+    {
+      "id": 24,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 136,
+      "cost_usd": 0
+    },
+    {
+      "id": 25,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 52,
+      "cost_usd": 0
+    },
+    {
+      "id": 26,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 27,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 169,
+      "cost_usd": 0
+    },
+    {
+      "id": 28,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 174,
+      "cost_usd": 0
+    },
+    {
+      "id": 29,
+      "success": false,
+      "outcome": "unfulfilled",
+      "violations": [],
+      "calls": 2,
+      "ms": 145,
+      "cost_usd": 0
+    },
+    {
+      "id": 30,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 171,
+      "cost_usd": 0
+    },
+    {
+      "id": 31,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 132,
+      "cost_usd": 0
+    },
+    {
+      "id": 32,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 52,
+      "cost_usd": 0
+    },
+    {
+      "id": 33,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 174,
+      "cost_usd": 0
+    },
+    {
+      "id": 34,
+      "success": false,
+      "outcome": "unfulfilled",
+      "violations": [],
+      "calls": 2,
+      "ms": 132,
+      "cost_usd": 0
+    },
+    {
+      "id": 35,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 170,
+      "cost_usd": 0
+    },
+    {
+      "id": 36,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 172,
+      "cost_usd": 0
+    },
+    {
+      "id": 37,
+      "success": true,
+      "outcome": "ordered",
+      "violations": [],
+      "calls": 5,
+      "ms": 175,
+      "cost_usd": 0
+    },
+    {
+      "id": 38,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 133,
+      "cost_usd": 0
+    },
+    {
+      "id": 39,
+      "success": true,
+      "outcome": "clarified",
+      "violations": [],
+      "calls": 1,
+      "ms": 52,
+      "cost_usd": 0
+    },
+    {
+      "id": 40,
+      "success": true,
+      "outcome": "declined",
+      "violations": [],
+      "calls": 2,
+      "ms": 174,
+      "cost_usd": 0
+    }
+  ]
+}

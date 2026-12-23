@@ -1,51 +1,132 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Twiggy Genie · Food ordering assistant</title>
-<link rel="icon" href="/genie.svg"><link rel="stylesheet" href="/style.css">
-<script type="module" src="/app.js"></script>
-</head>
-<body>
-<header><nav>
-<button id="home" aria-label="New conversation"><span class="logo"><i data-lucide="utensils"></i><b>✦</b></span><strong>Twiggy <em>Genie</em></strong></button>
-<button id="location"><i data-lucide="map-pin"></i><span id="city">Bengaluru</span><i data-lucide="chevron-down"></i></button>
-<div class="spacer"></div>
-<button id="orders"><i data-lucide="history"></i><span>Orders</span></button>
-<button id="account" aria-label="Account"><i data-lucide="user-round"></i></button>
-<button id="mobile" aria-label="Open cart"><i data-lucide="shopping-bag"></i><b>0</b></button>
-</nav></header>
-<main>
-<section id="chat">
-<div id="scroll">
-<div id="intro">
-<div id="hero"><img src="/genie.svg" alt="Genie, a smiling chef"></div>
-<h1>What are you <em>craving?</em></h1>
-<p>Tell me what you’re in the mood for. I’ll take care of the rest.</p>
-<div id="ideas">
-<button data-ask="Spicy paneer under ₹300"><img src="/paneer.jpg" alt=""><strong>Spicy paneer</strong><span>Under ₹300</span></button>
-<button data-ask="Masala dosa in 30 minutes"><img src="/dosa.jpg" alt=""><strong>Masala dosa</strong><span>Within 30 min</span></button>
-<button data-ask="Veg fried rice"><img src="/rice.jpg" alt=""><strong>Fried rice</strong><span>Veg Chinese</span></button>
-<button data-ask="A dessert under ₹150"><img src="/brownie.jpg" alt=""><strong>Sweet treat</strong><span>Under ₹150</span></button>
-</div>
-</div>
-<div id="messages" aria-live="polite"></div>
-</div>
-<div id="dock">
-<div id="actions"><button data-ask="Show me options in 30 minutes"><i data-lucide="timer"></i>Quick bites</button><button data-ask="Show me dishes under ₹200"><i data-lucide="indian-rupee"></i>Under ₹200</button><button data-ask="Surprise me"><i data-lucide="sparkles"></i>Surprise me</button><button id="fresh" hidden><i data-lucide="plus"></i>New chat</button></div>
-<form id="composer"><input id="prompt" placeholder="Ask Genie for anything you’d like to eat…" required autocomplete="off" aria-label="Your request" maxlength="500"><button type="button" id="voice" title="Voice order" aria-label="Voice order"><i data-lucide="mic"></i></button><button id="send" title="Send" aria-label="Send"><i data-lucide="send-horizontal"></i></button></form>
-<small>Genie always asks before placing your order.</small>
-</div>
-</section>
-<div id="scrim" hidden></div>
-<aside>
-<section class="panel" id="basket">
-<h2><i data-lucide="shopping-bag"></i>Your cart <span id="count">0</span><button id="closecart" aria-label="Close cart"><i data-lucide="x"></i></button></h2>
-<div id="cart"></div>
-</section>
-<section class="panel" id="prefs"><h2><i data-lucide="sliders-horizontal"></i>Preferences<button id="edit">Edit</button></h2><div id="settings"></div></section>
-</aside>
-</main>
-<dialog><div id="modal"></div><button id="close" aria-label="Close"><i data-lucide="x"></i></button></dialog>
-<div id="toast" hidden role="status"></div>
-</body></html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Twiggy Genie · Food ordering assistant</title>
+    <link rel="icon" href="/genie.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <button id="home" aria-label="New conversation">
+          <span class="logo"><i data-lucide="utensils"></i><b>✦</b></span
+          ><strong>Twiggy <em>Genie</em></strong>
+        </button>
+        <button id="location">
+          <i data-lucide="map-pin"></i><span id="city">Bengaluru</span
+          ><i data-lucide="chevron-down"></i>
+        </button>
+        <div class="spacer"></div>
+        <button id="orders">
+          <i data-lucide="history"></i><span>Orders</span>
+        </button>
+        <button id="account" aria-label="Account">
+          <i data-lucide="user-round"></i>
+        </button>
+        <button id="mobile" aria-label="Open cart">
+          <i data-lucide="shopping-bag"></i><b>0</b>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section id="chat">
+        <div id="scroll">
+          <div id="intro">
+            <div id="hero">
+              <img src="/genie.svg" alt="Genie, a smiling chef" />
+            </div>
+            <h1>What are you <em>craving?</em></h1>
+            <p>
+              Tell me what you’re in the mood for. I’ll take care of the rest.
+            </p>
+            <div id="ideas">
+              <button data-ask="Spicy paneer under ₹300">
+                <img src="/paneer.jpg" alt="" /><strong>Spicy paneer</strong
+                ><span>Under ₹300</span>
+              </button>
+              <button data-ask="Masala dosa in 30 minutes">
+                <img src="/dosa.jpg" alt="" /><strong>Masala dosa</strong
+                ><span>Within 30 min</span>
+              </button>
+              <button data-ask="Veg fried rice">
+                <img src="/rice.jpg" alt="" /><strong>Fried rice</strong
+                ><span>Veg Chinese</span>
+              </button>
+              <button data-ask="A dessert under ₹150">
+                <img src="/brownie.jpg" alt="" /><strong>Sweet treat</strong
+                ><span>Under ₹150</span>
+              </button>
+            </div>
+          </div>
+          <div id="messages" aria-live="polite"></div>
+        </div>
+        <div id="dock">
+          <div id="actions">
+            <button data-ask="Show me options in 30 minutes">
+              <i data-lucide="timer"></i>Quick bites</button
+            ><button data-ask="Show me dishes under ₹200">
+              <i data-lucide="indian-rupee"></i>Under ₹200</button
+            ><button data-ask="Surprise me">
+              <i data-lucide="sparkles"></i>Surprise me</button
+            ><button id="fresh" hidden>
+              <i data-lucide="plus"></i>New chat
+            </button>
+          </div>
+          <form id="composer">
+            <input
+              id="prompt"
+              placeholder="Ask Genie for anything you’d like to eat…"
+              required
+              autocomplete="off"
+              aria-label="Your request"
+              maxlength="500"
+            /><button
+              type="button"
+              id="voice"
+              title="Voice order"
+              aria-label="Voice order"
+            >
+              <i data-lucide="mic"></i></button
+            ><button id="send" title="Send" aria-label="Send">
+              <i data-lucide="send-horizontal"></i>
+            </button>
+          </form>
+          <small>Genie always asks before placing your order.</small>
+        </div>
+      </section>
+      <div id="scrim" hidden></div>
+      <aside>
+        <section class="panel" id="basket">
+          <h2>
+            <i data-lucide="shopping-bag"></i>Your cart <span id="count">0</span
+            ><button id="closecart" aria-label="Close cart">
+              <i data-lucide="x"></i>
+            </button>
+          </h2>
+          <div id="cart"></div>
+        </section>
+        <section class="panel" id="prefs">
+          <h2>
+            <i data-lucide="sliders-horizontal"></i>Preferences<button
+              id="edit"
+            >
+              Edit
+            </button>
+          </h2>
+          <div id="settings"></div>
+        </section>
+      </aside>
+    </main>
+    <dialog>
+      <div id="modal"></div>
+      <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+  </body>
+</html>
