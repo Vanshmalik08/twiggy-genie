@@ -380,7 +380,7 @@ async function ask(text: string) {
         for (const i of v)
           choices.insertAdjacentHTML(
             "beforeend",
-            `<button data-ask="Add ${i.id}">${esc(i.name)} · ${price(i.price)} · ${i.eta_minutes} min</button>`,
+            `<button disabled data-ask="Add ${i.id}">${esc(i.name)} · ${price(i.price)} · ${i.eta_minutes} min</button>`,
           );
       if (type === "text" || type === "error") answer.textContent += v;
       if (type === "order") order = v;
@@ -399,6 +399,7 @@ async function ask(text: string) {
     answer.textContent = (e as Error).message;
   } finally {
     if (!count) trace.remove();
+    for (const option of choices.querySelectorAll("button")) option.disabled = false;
     busy = false;
     $<HTMLButtonElement>("#send").disabled = false;
     bottom();

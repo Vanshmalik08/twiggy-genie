@@ -1,0 +1,12 @@
+**
+!build.mjs
+!package.json
+!package-lock.json
+!src/
+!src/**
+!public/
+!public/**
+!data/
+!data/**
+!web/
+!web/**
