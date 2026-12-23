@@ -1,0 +1,36 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "description": "MCP food ordering with a shared commerce policy",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "dev": "npm run build && npm start",
+    "check": "tsc",
+    "test": "node --test tests/*.test.ts",
+    "eval": "node tests/eval.ts",
+    "format": "prettier --write 'src/*.ts' 'tests/*.ts' 'web/*' build.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "lucide": "^1.96.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
