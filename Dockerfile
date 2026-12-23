@@ -9,7 +9,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 RUN mkdir storage && chown node:node storage
-COPY --from=build /app /app
+COPY --from=build --chown=node:node /app /app
 USER node
 EXPOSE 3000
 CMD ["node","src/server.ts"]
