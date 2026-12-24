@@ -19,6 +19,9 @@ import { turn } from "./agent.ts";
 import { handleMcp } from "./mcp.ts";
 
 const app = express();
+// Render sets RENDER=true. Only trust the nearest forwarding hop there.
+// Direct local connections keep Express's default (ignore forwarded IPs).
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
 const port = Number(process.env.PORT) || 3000;
 app.use(
   helmet({
@@ -236,11 +239,9 @@ app.use(
   ) => {
     if (err instanceof Rule) res.status(409).json({ error: err.message });
     else if (err instanceof z.ZodError)
-      res
-        .status(400)
-        .json({
-          error: err.issues[0].path.join(".") + " " + err.issues[0].message,
-        });
+      res.status(400).json({
+        error: err.issues[0].path.join(".") + " " + err.issues[0].message,
+      });
     else if (err instanceof SyntaxError)
       res.status(400).json({ error: "Invalid JSON." });
     else {

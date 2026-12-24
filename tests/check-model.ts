@@ -45,10 +45,42 @@ try {
   const planner = events.find((e) => e.type === "planner")?.data;
   if (!planner)
     throw Error("Planner trace missing. Check the deployed Git commit.");
-  if (planner.source !== "model")
+  if (planner.source !== "model") {
+    const help: Record<string, string> = {
+      unconfigured: "Set LLM_API_KEY in Render.",
+      configuration:
+        "Check the URL, model name and key format in Render. Use plain text without Markdown.",
+      endpoint:
+        "Check LLM_URL. For Groq use https://api.groq.com/openai/v1/chat/completions",
+      model:
+        "Check the exact LLM_MODEL identifier and access in the provider console.",
+      limit: "Check request limits and provider quota before retrying.",
+      timeout:
+        "The provider did not finish within 8 seconds. Check service status.",
+      authentication:
+        "Check API key and model permissions in the provider console.",
+      request: "Check whether this model accepts required tool calls.",
+      response: "The provider returned a malformed or unexpected tool call.",
+      provider: "Check the provider status and retry later.",
+      network:
+        "Check the endpoint and outbound network from the deployed server.",
+      unavailable:
+        "The deployment returned a generic failure. Check for the diagnostic update.",
+    };
+    const label = [
+      planner.reason,
+      planner.status ? "HTTP " + planner.status : "",
+      planner.detail,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     throw Error(
-      "No live model call succeeded. Local fallback reason: " + planner.reason,
+      "Model fallback (" +
+        label +
+        "). " +
+        (help[planner.reason] ?? "Check provider settings."),
     );
+  }
   const choices = events.find((e) => e.type === "choices")?.data;
   assert.ok(choices?.length, "Expected matching options");
   for (const d of choices)

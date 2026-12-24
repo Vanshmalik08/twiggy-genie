@@ -51,6 +51,10 @@ For local testing, run `npm run dev` in one terminal and `npm run verify:llm` in
 
 Model planning was exercised with Qwen3-0.6B over a local llama.cpp server. This is a compatibility check. Hosted provider access requires separate credentials. The 40-intent baseline is isolated from provider configuration to keep it reproducible.
 
+**Troubleshooting on Render.** Use plain values for LLM_URL and LLM_MODEL. A Groq key beginning with `gsk_` is restricted to the canonical Groq origin. When both values are omitted, that key selects Groq and the default model above. The chat trace and verification command report safe diagnostic labels, including HTTP status when available. No raw provider body is forwarded. For an endpoint error check the URL, for a model error verify that the model is enabled in the provider account, and for a network error check DNS and TLS from the deployed service. A provider 5xx can be transient.
+
+Render sets `RENDER=true`. Express then trusts the nearest forwarding hop for IP rate limits. Direct local runs retain the default. Revisit the hop count before adding a different proxy topology.
+
 ## MCP contract
 
 Issue a **new test user** on every call. The token is valid for seven days. Treat it as a secret.

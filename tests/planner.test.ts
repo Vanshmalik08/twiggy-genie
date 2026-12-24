@@ -135,9 +135,9 @@ test("a tool name outside the allowlist, injected fields and provider failures u
         {
           quota: "limit",
           authentication: "authentication",
-          offline: "unavailable",
+          offline: "provider",
         } as Record<string, string>
-      )[reason] || "invalid",
+      )[reason] || "response",
     );
     assert.ok(result.choices.length);
     assert.equal(result.cart.total, 0);
@@ -176,4 +176,65 @@ test("a weak model cannot replace an explicit food or add a made-up ETA", async 
   );
   assert.equal(search.args.max_eta_minutes, undefined);
   assert.equal(search.args.max_price, 500);
+});
+
+test("diagnostic labels identify failures without reflecting provider content", async () => {
+  const token = await h.token();
+  for (const [http, code, expected] of [
+    [404, "model_not_found", "model"],
+    [404, "unknown", "endpoint"],
+    [422, "tool_use_failed", "request"],
+    [400, "bad_request", "request"],
+    [401, "invalid_api_key", "authentication"],
+    [503, "server_error", "provider"],
+    [429, "limit", "limit"],
+    [302, "moved", "endpoint"],
+  ] as const) {
+    status = http;
+    response = {
+      error: {
+        code,
+        message: "secret " + key,
+        failed_generation: "sensitive data",
+      },
+    };
+    const result = await h.chat(token, "Show me paneer");
+    assert.equal(result.planner.status, http);
+    assert.equal(result.planner.reason, expected);
+    assert.equal(result.cart.total, 0);
+    assert.ok(result.choices.length);
+    assert.ok(
+      !JSON.stringify(result).includes(key) &&
+        !JSON.stringify(result).includes("sensitive data"),
+    );
+  }
+  status = 200;
+});
+
+test("Groq credentials use the canonical endpoint or fail before sending", async () => {
+  const { providerSettings } = await import("../src/planner.ts");
+  const key = "gsk_" + randomUUID();
+  for (const url of [
+    undefined,
+    "https://api.groq.com",
+    "https://api.groq.com/openai/v1/",
+    "[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)",
+    "'https://api.groq.com/openai/v1/chat/completions/'",
+  ]) {
+    const cfg = providerSettings(key, url);
+    assert.equal(
+      cfg.url?.href,
+      "https://api.groq.com/openai/v1/chat/completions",
+    );
+    assert.equal(cfg.model, "llama-3.3-70b-versatile");
+  }
+  for (const url of [
+    "https://example.org",
+    "https://api.groq.com.something.example",
+    "http://api.groq.com",
+    "https://api.groq.com/bad",
+    "[https://api.groq.com](https://api.groq.com)",
+  ]) {
+    assert.equal(providerSettings(key, url).error, "url");
+  }
 });

@@ -373,7 +373,11 @@ async function ask(text: string) {
             : "Local search plan" +
               (v.reason === "unconfigured"
                 ? ""
-                : " · Model fallback (" + v.reason + ")");
+                : " · Model fallback (" +
+                  [v.reason, v.status ? "HTTP " + v.status : "", v.detail]
+                    .filter(Boolean)
+                    .join(" · ") +
+                  ")");
         trace.append(line);
       }
       if (type === "tool" || type === "planner") {

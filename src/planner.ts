@@ -59,9 +59,26 @@ export type PlannerEvent = {
     | "unconfigured"
     | "limit"
     | "timeout"
-    | "unavailable"
-    | "invalid"
-    | "authentication";
+    | "authentication"
+    | "configuration"
+    | "endpoint"
+    | "model"
+    | "network"
+    | "request"
+    | "response"
+    | "provider";
+  status?: number;
+  detail?:
+    | "dns"
+    | "tls"
+    | "connection"
+    | "redirect"
+    | "tool_call"
+    | "schema"
+    | "invalid_json"
+    | "key_format"
+    | "url"
+    | "model_name";
   ms: number;
   tokens?: number;
 };
@@ -89,36 +106,119 @@ function reserve() {
   return true;
 }
 
+// Only return fixed labels and HTTP status codes. A provider error body or a
+// fetch exception can contain the original prompt, request URL or API key.
+function setting(value?: string) {
+  return (
+    value
+      ?.trim()
+      .replace(/^("|')([\s\S]*)\1$/, "$2")
+      .trim() ?? ""
+  );
+}
+
+export function providerSettings(
+  key: string,
+  endpoint?: string,
+  modelName?: string,
+) {
+  const groqOrigin = "https://api.groq.com";
+  const groqKey = key.startsWith("gsk_");
+  // Accept only the exact copied Groq link when pasted as Markdown.
+  const path = groqOrigin + "/openai/v1/chat/completions";
+  const value = setting(endpoint);
+  const raw =
+    (value === "[" + path + "](" + path + ")" ? path : value) ||
+    (groqKey ? groqOrigin : "https://api.openai.com/v1/chat/completions");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { error: "url" } as const;
+  }
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.search ||
+    !(url.protocol === "https:" || (url.protocol === "http:" && loopback))
+  )
+    return { error: "url" } as const;
+  const groq = url.origin === groqOrigin;
+  if (groqKey && !groq) return { error: "url" } as const;
+  if (groq) {
+    const path = url.pathname.replace(/\/+$/, "");
+    if (
+      ![
+        "",
+        "/openai",
+        "/openai/v1",
+        "/v1",
+        "/v1/chat/completions",
+        "/openai/v1/chat/completions",
+      ].includes(path)
+    )
+      return { error: "url" } as const;
+    url.pathname = "/openai/v1/chat/completions";
+  }
+  const model =
+    setting(modelName) || (groq ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
+  if (
+    !/^[A-Za-z0-9_./:-]{1,150}$/.test(model) ||
+    model.startsWith("gsk_") ||
+    model.startsWith("sk-")
+  )
+    return { error: "model_name" } as const;
+  return { url, model };
+}
+
+function connectionDetail(err: unknown): PlannerEvent["detail"] {
+  const cause = err instanceof Error ? err.cause : undefined;
+  const code = String((cause as { code?: unknown })?.code ?? "");
+  if (/^(ENOTFOUND|EAI_AGAIN)$/.test(code)) return "dns";
+  if (/TLS|CERT|SSL|VERIFY_LEAF/.test(code)) return "tls";
+  if (cause instanceof Error && cause.message.includes("redirect"))
+    return "redirect";
+  return "connection";
+}
+
 export async function propose(
   text: string,
   report: Reporter,
 ): Promise<Plan | undefined> {
   const start = performance.now();
-  const model = process.env.LLM_MODEL || "gpt-4o-mini";
-  function fallback(reason: PlannerEvent["reason"]) {
+  function fallback(
+    reason: PlannerEvent["reason"],
+    status?: number,
+    detail?: PlannerEvent["detail"],
+  ) {
     report({
       source: "local",
       reason,
+      status,
+      detail,
       ms: Math.round(performance.now() - start),
     });
     return undefined;
   }
-  const key = process.env.LLM_API_KEY?.trim();
+  const key = setting(process.env.LLM_API_KEY);
   if (!key) return fallback("unconfigured");
+  if (!/^[!-~]+$/.test(key))
+    return fallback("configuration", undefined, "key_format");
+  const config = providerSettings(
+    key,
+    process.env.LLM_URL,
+    process.env.LLM_MODEL,
+  );
+  if (config.error) return fallback("configuration", undefined, config.error);
+  const { url, model } = config;
   if (!reserve()) return fallback("limit");
   const signal = AbortSignal.timeout(8000);
   try {
-    const url = new URL(
-      process.env.LLM_URL || "https://api.openai.com/v1/chat/completions",
-    );
-    if (
-      url.protocol !== "https:" &&
-      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
-    )
-      return fallback("invalid");
     const response = await fetch(url, {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal,
       headers: {
         Authorization: "Bearer " + key,
@@ -128,6 +228,9 @@ export async function propose(
         model,
         temperature: 0,
         max_tokens: 256,
+        ...(url.hostname === "api.groq.com"
+          ? { parallel_tool_calls: false }
+          : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: text },
@@ -146,16 +249,30 @@ export async function propose(
       }),
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      if ([401, 403].includes(response.status))
-        return fallback("authentication");
-      return fallback(
-        response.status === 429
-          ? "limit"
-          : response.status === 400
-            ? "invalid"
-            : "unavailable",
-      );
+      const status = response.status;
+      if (status >= 300 && status < 400)
+        return fallback("endpoint", status, "redirect");
+      if ([401, 403].includes(status))
+        return fallback("authentication", status);
+      if (status === 429 || status === 498) return fallback("limit", status);
+      if (status >= 500) return fallback("provider", status);
+      const code = await response
+        .json()
+        .then((data) => data?.error?.code)
+        .catch(() => undefined);
+      if (
+        [
+          "model_not_found",
+          "model_decommissioned",
+          "model_not_supported",
+          "model_not_available",
+        ].includes(code)
+      )
+        return fallback("model", status);
+      if (code === "tool_use_failed")
+        return fallback("request", status, "tool_call");
+      if ([404, 405].includes(status)) return fallback("endpoint", status);
+      return fallback("request", status);
     }
     const payload = await response.json();
     const calls = payload?.choices?.[0]?.message?.tool_calls;
@@ -164,9 +281,9 @@ export async function propose(
       calls.length !== 1 ||
       calls[0]?.function?.name !== "plan_search"
     )
-      return fallback("invalid");
+      return fallback("response", response.status, "tool_call");
     const result = plan.safeParse(JSON.parse(calls[0].function.arguments));
-    if (!result.success) return fallback("invalid");
+    if (!result.success) return fallback("response", response.status, "schema");
     const tokens = payload.usage?.total_tokens;
     report({
       source: "model",
@@ -176,13 +293,10 @@ export async function propose(
     });
     return result.data;
   } catch (err) {
-    return fallback(
-      signal.aborted
-        ? "timeout"
-        : err instanceof SyntaxError
-          ? "invalid"
-          : "unavailable",
-    );
+    if (signal.aborted) return fallback("timeout");
+    if (err instanceof SyntaxError)
+      return fallback("response", undefined, "invalid_json");
+    return fallback("network", undefined, connectionDetail(err));
   }
 }
 

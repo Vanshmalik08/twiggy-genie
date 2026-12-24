@@ -3,6 +3,7 @@ import { setTimeout as wait } from "node:timers/promises";
 export async function setup(
   port: number,
   provider?: { url: string; key: string; model: string },
+  render = false,
 ) {
   const url = "http://127.0.0.1:" + port;
   const server = spawn(process.execPath, ["src/server.ts"], {
@@ -10,6 +11,7 @@ export async function setup(
     env: {
       ...process.env,
       PORT: String(port),
+      RENDER: String(render),
       DB_PATH: ":memory:",
       STEP_SECONDS: "1",
       CONFIRM_SECONDS: port === 3191 ? "2" : "60",
