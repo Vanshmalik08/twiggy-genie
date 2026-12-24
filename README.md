@@ -36,8 +36,10 @@ For Groq, create a dedicated [API key](https://console.groq.com/keys). Set all t
 | --- | --- |
 | `LLM_API_KEY` | Private provider key |
 | `LLM_URL` | `https://api.groq.com/openai/v1/chat/completions` |
-| `LLM_MODEL` | `llama-3.3-70b-versatile` |
+| `LLM_MODEL` | `openai/gpt-oss-120b` |
 | `LLM_REQUESTS_PER_MINUTE` | Optional per-process ceiling, default 15. Zero disables calls. |
+
+For an existing Render service, change `LLM_MODEL` explicitly to `openai/gpt-oss-120b`. Groq [retired the older Llama models for free and developer accounts](https://console.groq.com/docs/deprecations). This model runs through Groq using the existing Groq endpoint and key. Explicit environment variables override code defaults.
 
 Save and redeploy. Set a provider-side spending limit before enabling calls on a public service. The app makes at most one model call per search turn. The local quota resets on restart and cannot guarantee a billing cap.
 

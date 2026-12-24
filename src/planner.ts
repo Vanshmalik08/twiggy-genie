@@ -163,7 +163,7 @@ export function providerSettings(
     url.pathname = "/openai/v1/chat/completions";
   }
   const model =
-    setting(modelName) || (groq ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
+    setting(modelName) || (groq ? "openai/gpt-oss-120b" : "gpt-4o-mini");
   if (
     !/^[A-Za-z0-9_./:-]{1,150}$/.test(model) ||
     model.startsWith("gsk_") ||
@@ -171,6 +171,15 @@ export function providerSettings(
   )
     return { error: "model_name" } as const;
   return { url, model };
+}
+
+// GPT-OSS shares its completion budget between reasoning and tool arguments.
+export function completionOptions(url: URL, model: string) {
+  if (url.origin !== "https://api.groq.com") return { max_tokens: 256 };
+  if (["openai/gpt-oss-120b", "openai/gpt-oss-20b"].includes(model)) {
+    return { reasoning_effort: "low", max_completion_tokens: 768 };
+  }
+  return { max_tokens: 256, parallel_tool_calls: false };
 }
 
 function connectionDetail(err: unknown): PlannerEvent["detail"] {
@@ -227,10 +236,7 @@ export async function propose(
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 256,
-        ...(url.hostname === "api.groq.com"
-          ? { parallel_tool_calls: false }
-          : {}),
+        ...completionOptions(url, model),
         messages: [
           { role: "system", content: system },
           { role: "user", content: text },

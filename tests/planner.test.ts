@@ -226,7 +226,7 @@ test("Groq credentials use the canonical endpoint or fail before sending", async
       cfg.url?.href,
       "https://api.groq.com/openai/v1/chat/completions",
     );
-    assert.equal(cfg.model, "llama-3.3-70b-versatile");
+    assert.equal(cfg.model, "openai/gpt-oss-120b");
   }
   for (const url of [
     "https://example.org",
@@ -237,4 +237,25 @@ test("Groq credentials use the canonical endpoint or fail before sending", async
   ]) {
     assert.equal(providerSettings(key, url).error, "url");
   }
+});
+
+test("Groq defaults to GPT-OSS and keeps explicit model settings", async () => {
+  const { providerSettings, completionOptions } =
+    await import("../src/planner.ts");
+  const key = "gsk_" + randomUUID();
+  const groq = providerSettings(key);
+  assert.ok(groq.url);
+  assert.equal(groq.model, "openai/gpt-oss-120b");
+  assert.deepEqual(completionOptions(groq.url, groq.model), {
+    reasoning_effort: "low",
+    max_completion_tokens: 768,
+  });
+  assert.equal(
+    providerSettings(key, undefined, "openai/gpt-oss-20b").model,
+    "openai/gpt-oss-20b",
+  );
+  assert.deepEqual(
+    completionOptions(new URL("http://localhost:1234"), groq.model),
+    { max_tokens: 256 },
+  );
 });
