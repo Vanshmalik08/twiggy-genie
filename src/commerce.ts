@@ -1,3 +1,5 @@
+import { db, atomic, type Row } from "./storage.ts";
+import type { Profile } from "./catalog.ts";
 import { z } from "zod";
 import {
   byId,
@@ -11,15 +13,7 @@ import {
   search,
   travel,
 } from "./catalog.ts";
-import {
-  db,
-  atomic,
-  insist,
-  profile,
-  random,
-  digest,
-  invalidate,
-} from "./db.ts";
+import { insist, profile, random, digest, invalidate } from "./db.ts";
 
 const line = dishSchema.extend({ quantity: z.number(), subtotal: z.number() });
 const cartSchema = z.object({
@@ -31,11 +25,15 @@ const cartSchema = z.object({
   budget: z.number(),
 });
 export type Cart = z.infer<typeof cartSchema>;
-export function cart(uid: string): Cart {
-  const p = profile(uid);
-  const items = db
-    .prepare("SELECT * FROM cart WHERE uid=? ORDER BY rowid")
-    .all(uid)
+export async function readCart(uid: string) {
+  const rows = await db.all(
+    "SELECT u.profile, u.email, c.dish, c.qty FROM users u LEFT JOIN cart c ON u.id=c.uid WHERE u.id=? ORDER BY c.dish",
+    uid,
+  );
+  insist(rows.length, "User not found.");
+  const p: Profile = JSON.parse(String(rows[0].profile));
+  const items = rows
+    .filter((row) => row.dish != null)
     .map((row) => {
       const d = dishById.get(String(row.dish))!;
       const reason = blocked(d, p);
@@ -61,7 +59,7 @@ export function cart(uid: string): Cart {
       p.budget +
       " budget. Change your budget in Preferences or choose fewer items.",
   );
-  return {
+  const cart: Cart = {
     restaurant,
     items,
     total,
@@ -72,6 +70,10 @@ export function cart(uid: string): Cart {
       : 0,
     budget: p.budget,
   };
+  return { cart, profile: p, guest: !rows[0].email };
+}
+export async function cart(uid: string) {
+  return (await readCart(uid)).cart;
 }
 const edit = z
   .object({
@@ -86,34 +88,39 @@ const edit = z
     replace_dish_id: z.string().optional().describe("Swap a line atomically"),
   })
   .strict();
-function change(uid: string, input: z.infer<typeof edit>) {
+async function change(uid: string, input: z.infer<typeof edit>) {
   const { dish_id, quantity = 1, mode = "add", replace_dish_id } = input;
   insist(dishById.has(dish_id), "Unknown dish.");
   if (mode === "replace_cart")
-    db.prepare("DELETE FROM cart WHERE uid=?").run(uid);
+    await db.run("DELETE FROM cart WHERE uid=?", uid);
   if (replace_dish_id)
     insist(
-      db
-        .prepare("DELETE FROM cart WHERE uid=? AND dish=?")
-        .run(uid, replace_dish_id).changes,
+      await db.run(
+        "DELETE FROM cart WHERE uid=? AND dish=?",
+        uid,
+        replace_dish_id,
+      ),
       "Item no longer in cart.",
     );
   if (!quantity)
-    db.prepare("DELETE FROM cart WHERE uid=? AND dish=?").run(uid, dish_id);
+    await db.run("DELETE FROM cart WHERE uid=? AND dish=?", uid, dish_id);
   else {
-    const existing = db
-      .prepare("SELECT qty FROM cart WHERE uid=? AND dish=?")
-      .get(uid, dish_id);
+    const existing = await db.get(
+      "SELECT qty FROM cart WHERE uid=? AND dish=?",
+      uid,
+      dish_id,
+    );
     const count = quantity + (mode === "add" ? Number(existing?.qty ?? 0) : 0);
     insist(count <= 50, "Maximum 50 per item.");
-    db.prepare("INSERT OR REPLACE INTO cart VALUES (?,?,?)").run(
+    await db.run(
+      "INSERT INTO cart VALUES (?,?,?) ON CONFLICT(uid,dish) DO UPDATE SET qty=excluded.qty",
       uid,
       dish_id,
       count,
     );
   }
-  const checked = cart(uid);
-  invalidate(uid);
+  const checked = await cart(uid);
+  await invalidate(uid);
   return checked;
 }
 const stages = [
@@ -132,59 +139,54 @@ const orderSchema = cartSchema.extend({
 });
 export type Order = z.infer<typeof orderSchema>;
 const step = Math.max(1, Number(process.env.STEP_SECONDS) || 20) * 1000;
-export function simulate(now = Date.now()) {
-  const rows = db
-    .prepare(
-      "SELECT id,created,status FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')",
+// Reconstruct progress from the order time so idle services need no polling job.
+function simulate(row: Row): Order {
+  const created_at = Number(row.created);
+  const stage = Math.max(
+    0,
+    Math.min(4, Math.floor((Date.now() - created_at) / step)),
+  );
+  return {
+    ...JSON.parse(String(row.summary)),
+    order_id: row.id,
+    created_at,
+    status:
+      row.status === "CANCELLED"
+        ? "CANCELLED"
+        : row.status === "DELIVERED"
+          ? "DELIVERED"
+          : stages[stage],
+  };
+}
+export async function history(uid: string): Promise<Order[]> {
+  return (
+    await db.all(
+      "SELECT * FROM orders WHERE uid=? ORDER BY created DESC LIMIT 20",
+      uid,
     )
-    .all();
-  for (const row of rows) {
-    const status =
-      stages[
-        Math.max(0, Math.min(4, Math.floor((now - Number(row.created)) / step)))
-      ];
-    if (status !== row.status)
-      db.prepare("UPDATE orders SET status=? WHERE id=? AND status=?").run(
-        status,
-        row.id,
-        row.status,
-      );
-  }
+  ).map(simulate);
 }
-export function history(uid: string): Order[] {
-  simulate();
-  return db
-    .prepare("SELECT * FROM orders WHERE uid=? ORDER BY created DESC LIMIT 20")
-    .all(uid)
-    .map((row) => ({
-      ...JSON.parse(String(row.summary)),
-      order_id: row.id,
-      status: row.status,
-      created_at: row.created,
-    }));
-}
-function lookup(uid: string, id: string, cancel = false): Order {
-  simulate();
-  const row = db
-    .prepare("SELECT * FROM orders WHERE uid=? AND id=?")
-    .get(uid, id);
+async function lookup(uid: string, id: string, cancel = false): Promise<Order> {
+  const row = await db.get(
+    "SELECT * FROM orders WHERE uid=? AND id=?",
+    uid,
+    id,
+  );
   insist(row, "Order not found.");
+  const order = simulate(row);
   if (cancel) {
     insist(
-      ["PLACED", "ACCEPTED"].includes(String(row.status)),
+      ["PLACED", "ACCEPTED"].includes(order.status),
       "It is too late to cancel this order.",
     );
-    db.prepare("UPDATE orders SET status='CANCELLED' WHERE id=? AND uid=?").run(
+    await db.run(
+      "UPDATE orders SET status='CANCELLED' WHERE id=? AND uid=?",
       id,
       uid,
     );
+    order.status = "CANCELLED";
   }
-  return {
-    ...JSON.parse(String(row.summary)),
-    order_id: id,
-    status: cancel ? "CANCELLED" : row.status,
-    created_at: row.created,
-  };
+  return order;
 }
 const previewSchema = cartSchema.extend({
   confirmation_id: z.string(),
@@ -194,19 +196,21 @@ const previewSchema = cartSchema.extend({
   message: z.string(),
 });
 export type Preview = z.infer<typeof previewSchema>;
-function summary(uid: string) {
-  const c = cart(uid);
+async function summary(uid: string) {
+  const { cart: c, profile: p } = await readCart(uid);
   insist(c.items.length, "Your cart is empty.");
-  const p = profile(uid);
+
   return { ...c, address: p.address + ", " + p.city };
 }
-function preview(uid: string, stage = 1): Preview {
-  const c = summary(uid);
+async function preview(uid: string, stage = 1): Promise<Preview> {
+  const c = await summary(uid);
   const confirmation_id = random(),
     expires_at =
       Date.now() +
       1000 * Math.max(1, Number(process.env.CONFIRM_SECONDS) || 300);
-  db.prepare("INSERT OR REPLACE INTO previews VALUES(?,?,?,?,?)").run(
+  await db.run(
+    `INSERT INTO previews VALUES(?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET
+    hash=excluded.hash,expires=excluded.expires,snapshot=excluded.snapshot,stage=excluded.stage`,
     uid,
     digest(confirmation_id),
     expires_at,
@@ -225,42 +229,49 @@ function preview(uid: string, stage = 1): Preview {
         : "Show this preview and ask for explicit approval before placing.",
   };
 }
-function place(uid: string, id: string) {
-  const record = db
-    .prepare("SELECT * FROM previews WHERE uid=? AND hash=?")
-    .get(uid, digest(id));
+async function place(uid: string, id: string) {
+  const record = await db.get(
+    "SELECT * FROM previews WHERE uid=? AND hash=?",
+    uid,
+    digest(id),
+  );
   insist(
     record && Number(record.expires) > Date.now(),
     "Missing, expired or invalid approval. Preview the cart again.",
   );
-  const c = summary(uid);
+  const c = await summary(uid);
   insist(JSON.stringify(c) === record.snapshot, "Cart changed. Preview again.");
   if (c.total > 2000 && record.stage === 1)
-    return { placed: false as const, second_preview: preview(uid, 2) };
+    return { placed: false as const, second_preview: await preview(uid, 2) };
   const orderId = "TG-" + random().slice(0, 12);
-  db.prepare("INSERT INTO orders VALUES(?,?,?,?,?)").run(
+  await db.run(
+    "INSERT INTO orders VALUES(?,?,?,?,?)",
     orderId,
     uid,
     JSON.stringify(c),
     Date.now(),
     "PLACED",
   );
-  db.prepare("DELETE FROM cart WHERE uid=?").run(uid);
-  invalidate(uid);
-  return { placed: true as const, ...lookup(uid, orderId) };
+  await db.run("DELETE FROM cart WHERE uid=?", uid);
+  await invalidate(uid);
+  return { placed: true as const, ...(await lookup(uid, orderId)) };
 }
 function tool<I extends z.ZodObject, O extends z.ZodObject>(
   description: string,
   input: I,
   output: O,
-  run: (uid: string, args: z.output<I>) => z.input<O>,
+  run: (uid: string, args: z.output<I>) => Promise<z.input<O>>,
+  mode: "read" | "write",
 ) {
   return {
     description,
     input,
     output,
-    execute: (uid: string, args: unknown) =>
-      atomic(() => output.parse(run(uid, input.parse(args)))),
+    execute: async (uid: string, args: unknown) => {
+      const parsed = input.parse(args);
+      const invoke = async () => output.parse(await run(uid, parsed));
+      return mode === "write" ? atomic(uid, invoke) : invoke();
+    },
   };
 }
 const orderId = z.object({ order_id: z.string() }).strict();
@@ -269,7 +280,8 @@ export const tools = {
     "Open restaurants and eligible dishes in your city. Filters only narrow your profile. ETA in minutes, prices in INR.",
     filters,
     z.object({ restaurants: z.array(matchSchema) }),
-    (uid, args) => search(profile(uid), args),
+    async (uid, args) => search(await profile(uid), args),
+    "read",
   ),
   get_menu: tool(
     "Read a menu, including unavailable dishes and reasons. Only add eligible items.",
@@ -284,9 +296,9 @@ export const tools = {
         }),
       ),
     }),
-    (uid, { restaurant_id }) => {
+    async (uid, { restaurant_id }) => {
       const r = byId.get(restaurant_id),
-        p = profile(uid);
+        p = await profile(uid);
       insist(r, "Restaurant not found.");
       return {
         restaurant: r,
@@ -305,47 +317,52 @@ export const tools = {
         }),
       };
     },
+    "read",
   ),
   add_to_cart: tool(
     "Add to one restaurant cart. Use mode set for absolute quantities, or quantity 0 to remove. Changes void approval.",
     edit,
     cartSchema,
     change,
+    "write",
   ),
   view_cart: tool(
     "Read your current cart.",
     z.object({}).strict(),
     cartSchema,
     cart,
+    "read",
   ),
   preview_order: tool(
     "Preview the exact cart and get a short-lived confirmation_id. Ask the user to approve the total and address.",
     z.object({}).strict(),
     previewSchema,
     (uid) => preview(uid),
+    "write",
   ),
   place_order: tool(
     "Only after explicit yes. If placed=false, show second_preview and ask AGAIN, then use its new confirmation_id.",
     z.object({ confirmation_id: z.string().min(1) }).strict(),
-    orderSchema
-      .partial()
-      .extend({
-        placed: z.boolean(),
-        second_preview: previewSchema.optional(),
-      }),
+    orderSchema.partial().extend({
+      placed: z.boolean(),
+      second_preview: previewSchema.optional(),
+    }),
     (uid, args) => place(uid, args.confirmation_id),
+    "write",
   ),
   track_order: tool(
     "Look up one of your orders.",
     orderId,
     orderSchema,
     (uid, a) => lookup(uid, a.order_id),
+    "read",
   ),
   cancel_order: tool(
     "Cancel your order before preparation starts.",
     orderId,
     orderSchema,
     (uid, a) => lookup(uid, a.order_id, true),
+    "write",
   ),
 };
 export type Tool = keyof typeof tools;

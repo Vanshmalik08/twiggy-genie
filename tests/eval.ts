@@ -124,5 +124,5 @@ try {
     );
   if (summary.violations > 0) process.exitCode = 1;
 } finally {
-  h.stop();
+  await h.stop();
 }

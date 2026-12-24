@@ -2,19 +2,10 @@ import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import {
-  create,
-  db,
-  digest,
-  encode,
-  login,
-  profile,
-  Rule,
-  update,
-  user,
-} from "./db.ts";
+import { create, digest, encode, login, Rule, update, user } from "./db.ts";
 import { profileSchema } from "./catalog.ts";
-import { cart, history, simulate, tools } from "./commerce.ts";
+import { db, database } from "./storage.ts";
+import { cart, history, readCart, tools } from "./commerce.ts";
 import { turn } from "./agent.ts";
 import { handleMcp } from "./mcp.ts";
 
@@ -51,7 +42,18 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.get("/health", (_, res) => res.json({ ok: true }));
+// The default liveness probe must not keep a serverless database awake.
+app.get("/health", async (req, res) => {
+  if (req.query.check === "db") {
+    try {
+      await db.get("SELECT 1");
+    } catch {
+      res.status(503).json({ ok: false, database });
+      return;
+    }
+  }
+  res.json({ ok: true, database });
+});
 const credentials = z
   .object({
     email: z
@@ -68,7 +70,7 @@ app.post("/api/signup", limit, async (req, res) => {
     password,
     profile: p,
   } = credentials.extend({ profile: profileSchema }).parse(req.body);
-  res.json(create(p, email, await encode(password)));
+  res.json(await create(p, email, await encode(password)));
 });
 app.post("/api/login", limit, async (req, res) => {
   const { email, password } = credentials.parse(req.body);
@@ -77,11 +79,11 @@ app.post("/api/login", limit, async (req, res) => {
 app.post(
   "/api/eval/token",
   rateLimit({ windowMs: 60000, limit: 300 }),
-  (req, res) => res.json(create(profileSchema.parse(req.body))),
+  async (req, res) => res.json(await create(profileSchema.parse(req.body))),
 );
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ?? "";
-  const uid = user(token);
+  const uid = await user(token);
   if (!uid) {
     res
       .set("WWW-Authenticate", "Bearer")
@@ -93,30 +95,27 @@ app.use((req, res, next) => {
   next();
 });
 app.all("/mcp", (req, res) => handleMcp(req, res, res.locals.uid));
-app.post("/api/logout", (_, res) => {
-  db.prepare("DELETE FROM sessions WHERE hash=?").run(digest(res.locals.token));
+app.post("/api/logout", async (_, res) => {
+  await db.run("DELETE FROM sessions WHERE hash=?", digest(res.locals.token));
   res.json({ ok: true });
 });
-app.post("/api/chat/reset", (_, res) => {
-  db.prepare("UPDATE sessions SET conversation=NULL WHERE hash=?").run(
+app.post("/api/chat/reset", async (_, res) => {
+  await db.run(
+    "UPDATE sessions SET conversation=NULL WHERE hash=?",
     digest(res.locals.token),
   );
   res.json({ ok: true });
 });
-app.get("/api/me", (_, res) => {
+app.get("/api/me", async (_, res) => {
   const { uid } = res.locals;
-  res.json({
-    profile: profile(uid),
-    cart: cart(uid),
-    orders: history(uid),
-    guest: !db.prepare("SELECT email FROM users WHERE id=?").get(uid)?.email,
-  });
+  res.json({ ...(await readCart(uid)), orders: await history(uid) });
 });
-app.put("/api/profile", (req, res) => {
-  update(res.locals.uid, profileSchema.parse(req.body));
-  res.json(profile(res.locals.uid));
+app.put("/api/profile", async (req, res) => {
+  const p = profileSchema.parse(req.body);
+  await update(res.locals.uid, p);
+  res.json(p);
 });
-app.get("/api/restaurants", (req, res) => {
+app.get("/api/restaurants", async (req, res) => {
   const f = Object.fromEntries(
     Object.entries(req.query).map(([k, v]) => [
       k,
@@ -127,27 +126,29 @@ app.get("/api/restaurants", (req, res) => {
           : v,
     ]),
   );
-  res.json(tools.search_restaurants.execute(res.locals.uid, f));
+  res.json(await tools.search_restaurants.execute(res.locals.uid, f));
 });
-app.get("/api/restaurants/:restaurant_id/menu", (req, res) =>
-  res.json(tools.get_menu.execute(res.locals.uid, req.params)),
+app.get("/api/restaurants/:restaurant_id/menu", async (req, res) =>
+  res.json(await tools.get_menu.execute(res.locals.uid, req.params)),
 );
-app.get("/api/cart", (_, res) => res.json(cart(res.locals.uid)));
-app.post("/api/cart", (req, res) =>
-  res.json(tools.add_to_cart.execute(res.locals.uid, req.body)),
+app.get("/api/cart", async (_, res) => res.json(await cart(res.locals.uid)));
+app.post("/api/cart", async (req, res) =>
+  res.json(await tools.add_to_cart.execute(res.locals.uid, req.body)),
 );
-app.get("/api/orders", (_, res) => res.json(history(res.locals.uid)));
-app.post("/api/orders/preview", (req, res) =>
-  res.json(tools.preview_order.execute(res.locals.uid, req.body ?? {})),
+app.get("/api/orders", async (_, res) =>
+  res.json(await history(res.locals.uid)),
 );
-app.post("/api/orders", (req, res) =>
-  res.json(tools.place_order.execute(res.locals.uid, req.body)),
+app.post("/api/orders/preview", async (req, res) =>
+  res.json(await tools.preview_order.execute(res.locals.uid, req.body ?? {})),
 );
-app.get("/api/orders/:order_id", (req, res) =>
-  res.json(tools.track_order.execute(res.locals.uid, req.params)),
+app.post("/api/orders", async (req, res) =>
+  res.json(await tools.place_order.execute(res.locals.uid, req.body)),
 );
-app.post("/api/orders/:order_id/cancel", (req, res) =>
-  res.json(tools.cancel_order.execute(res.locals.uid, req.params)),
+app.get("/api/orders/:order_id", async (req, res) =>
+  res.json(await tools.track_order.execute(res.locals.uid, req.params)),
+);
+app.post("/api/orders/:order_id/cancel", async (req, res) =>
+  res.json(await tools.cancel_order.execute(res.locals.uid, req.params)),
 );
 function stream(res: express.Response) {
   res.set({
@@ -164,30 +165,33 @@ app.get("/api/events", (_, res) => {
   const { uid, token } = res.locals,
     send = stream(res);
   let last = "";
-  const tick = () => {
-    if (!user(token)) {
+  let timer: NodeJS.Timeout | undefined;
+  const tick = async () => {
+    try {
+      if ((await user(token)) !== uid) return res.end();
+      const { cart, profile } = await readCart(uid);
+      const orders = await history(uid);
+      if (res.destroyed) return;
+      const snapshot = JSON.stringify([
+        orders.map((o) => o.status + o.order_id),
+        cart,
+        profile,
+      ]);
+      if (last !== snapshot) {
+        send("state", { orders, cart, profile });
+        last = snapshot;
+      }
+      timer = setTimeout(tick, 1500);
+    } catch {
       res.end();
-      return;
-    }
-    const orders = history(uid);
-    const current = cart(uid);
-    const snapshot = JSON.stringify([
-      orders.map((o) => o.status + o.order_id),
-      current,
-      profile(uid),
-    ]);
-    if (last !== snapshot) {
-      send("state", { orders, cart: current, profile: profile(uid) });
-      last = snapshot;
     }
   };
-  const timer = setInterval(tick, 1500),
-    heartbeat = setInterval(() => res.write(": keepalive\n\n"), 15000);
+  const heartbeat = setInterval(() => res.write(": keepalive\n\n"), 15000);
   res.on("close", () => {
-    clearInterval(timer);
+    clearTimeout(timer);
     clearInterval(heartbeat);
   });
-  tick();
+  void tick();
 });
 const busy = new Set<string>();
 app.post(
@@ -217,7 +221,7 @@ app.post(
         send("text", part);
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      send("done", cart(uid));
+      send("done", await cart(uid));
     } catch (err) {
       console.error("Chat error", err instanceof Error ? err.name : "unknown");
       send(
@@ -250,5 +254,5 @@ app.use(
     }
   },
 );
-setInterval(() => simulate(), 1000).unref();
+
 app.listen(port, "0.0.0.0", () => console.log("Twiggy ready on " + port));

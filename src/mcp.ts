@@ -20,7 +20,7 @@ export async function handleMcp(req: Request, res: Response, uid: string) {
       },
       async (args: unknown) => {
         try {
-          const data = tool.execute(uid, args);
+          const data = await tool.execute(uid, args);
           return {
             structuredContent: data,
             content: [{ type: "text" as const, text: JSON.stringify(data) }],

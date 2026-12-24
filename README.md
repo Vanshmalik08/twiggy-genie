@@ -6,7 +6,7 @@ A food ordering demo for six Indian cities. Genie and external assistants use th
 
 ## Run locally
 
-Use Node.js 24. The server runs TypeScript directly and stores user data in SQLite. No database daemon or model key is needed.
+Use Node.js 24. The server runs TypeScript directly. Local development defaults to SQLite and needs no database daemon or model key. A nonempty `DATABASE_URL` selects PostgreSQL and takes precedence over `DB_PATH`.
 
 ```sh
 npm ci
@@ -104,7 +104,7 @@ npm run eval
 npm run eval -- --save
 ```
 
-Tests start independent in-memory servers on 3191 and 3192. The last command replaces [eval-results.json](eval-results.json). CI runs type checking, UI build, integration tests and evals. The eval command exits nonzero for measured constraint violations. Review the success count separately.
+Tests use isolated databases and local ports 3191–3195. The restart test uses a temporary file in SQLite mode. The last command replaces [eval-results.json](eval-results.json). CI runs type checking, the UI build, SQLite and PostgreSQL integration tests, and SQLite evals. The eval command exits nonzero for measured constraint violations. Review the success count separately.
 
 | Saved local evaluation | Result |
 | --- | ---: |
@@ -115,6 +115,8 @@ Tests start independent in-memory servers on 3191 and 3192. The last command rep
 | Mean MCP tool calls per task | 3.10 |
 | Mean wall time per task | 151.2 ms |
 | Model API cost | US$0 |
+
+For PostgreSQL tests, export `TEST_DATABASE_URL` pointing to a disposable local PostgreSQL instance, for example `postgresql://postgres@127.0.0.1:5432/postgres` on an isolated local runner. Run `npm test` and `npm run eval`. The harness ignores the application’s `DATABASE_URL`, requires a loopback host with no query parameters, creates a separate random schema for each suite and removes it at shutdown. A local PostgreSQL 17 run also passed 35/40 with 17 orders, zero detected violations, 3.10 calls per task, 172.4 ms mean latency and $0 model cost.
 
 Each supplied intent gets a fresh user. Tests send text through the streaming chat route, inspect the trace, independently compare cart lines against the original JSON and check that no order exists before approval. For previews, the runner sends “yes” and compares the stored order to the reviewed cart. Time includes account creation, streaming delays, verification and any confirmation turn. Cost excludes infrastructure. These are local measurements with the deterministic parser, no model calls and no hidden tests. The 40 samples include repeated phrasing. A zero count applies only to the conditions checked in [tests/eval.ts](tests/eval.ts).
 
@@ -130,17 +132,25 @@ Each supplied intent gets a fresh user. Tests send text through the streaming ch
 
 ## Deployment and handoff
 
-The app serves the UI, REST and MCP on one port. Use one long-running instance with writable persistent storage. The supplied [Render blueprint](render.yaml) specifies a paid Starter instance and disk. Review pricing before applying it. No paid deployment is provisioned by this repository.
+The app serves the UI, REST and MCP on one port. The [Render blueprint](render.yaml) uses a free Docker web service and asks for a private PostgreSQL connection string. Free services can take time to wake up. For an existing service, keep its URL and edit its environment directly.
+
+1. Create a dedicated database in Neon. In **Connect**, enable **Connection pooling** and copy the full PostgreSQL connection string, including the TLS settings. Keep the string private.
+2. In the Render web service, set **Environment → DATABASE_URL** to the raw URL. Omit quotes, the `psql` command and the variable name from the value. Keep the existing model settings. Deploy the commit containing PostgreSQL support.
+3. Startup creates the tables and indexes. Remote connections verify the server certificate. An invalid nonempty URL stops startup. With an empty URL, SQLite on Render Free is ephemeral. Switching databases starts with the accounts and orders in the selected database. Existing SQLite records are **not copied**. Export any data you need before redeploying.
+4. Check [database connectivity](https://twiggy-genie-pfu9.onrender.com/health?check=db) for `{"ok":true,"database":"postgresql"}`. The plain `/health` liveness endpoint skips the database query so routine host probes allow Neon to sleep.
+5. Open the root in a private window and create a test account. Place a simulated order, add another dish to the cart and restart the service. Log back in and check the cart and order history. Rerun both Inspector commands against the deployed origin and run `npm run verify:llm -- https://twiggy-genie-pfu9.onrender.com` if using the model.
+
+For Docker with local SQLite, mount a writable volume at the storage path.
 
 ```sh
 docker build -t twiggy-genie .
 docker run --rm -p 3000:3000 -v twiggy-data:/app/storage twiggy-genie
 ```
 
-For Render, connect the public GitHub repo as a Blueprint, select the branch containing render.yaml and verify that the disk is writable by the image’s node user. Set any optional key in the host’s secret manager. Check `/health`, open the root in a fresh incognito window, and rerun both Inspector commands against the deployed origin. Preserve Authorization and Host through the HTTPS proxy, disable buffering for SSE and configure ingress rate limits. Do not use the owner-only development preview as the public judging URL.
+Preserve Authorization and Host through the HTTPS proxy, disable buffering for SSE and configure ingress rate limits. Keep secrets in the host’s secret manager.
 
 The source includes the original JSON seed from the [challenge archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip), SHA-256 `c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f`. IDs are unchanged. The CSV duplicates are unnecessary. Illustrative food photos from Unsplash are linked in [credits](CREDITS.md).
 
 ## AI usage log
 
-OpenAI Codex assisted with dataset inspection, architecture, source and interface generation, original SVG artwork, tests, browser checks, evaluation, model integration and documentation. It used the supplied public intents for development and did not see hidden tests. No generated model output is trusted to authorize purchases. See [architecture](ARCHITECTURE.md) and [walkthrough](WALKTHROUGH.md) for decisions, limitations and demo prompts.
+OpenAI Codex assisted with dataset inspection, architecture, source and interface generation, original SVG artwork, tests, browser checks, evaluation, model integration, PostgreSQL persistence and documentation. It used the supplied public intents for development and did not see hidden tests. No generated model output is trusted to authorize purchases. See [architecture](ARCHITECTURE.md) and [walkthrough](WALKTHROUGH.md) for decisions, limitations and demo prompts.

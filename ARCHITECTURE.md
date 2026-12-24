@@ -12,10 +12,10 @@ flowchart TD
   Web -->|Profile, cart and history| REST[REST API]
   REST --> Tools
   Tools --> Catalog[Projected JSON catalogue]
-  Tools --> DB[(SQLite WAL)]
+  Tools --> DB[(PostgreSQL or SQLite WAL)]
   Agent -->|Session context and past order| DB
-  Sim[Status simulator] --> DB
-  DB --> Events[GET /api/events]
+  DB --> Sim[Order time and cancellation simulator]
+  Sim --> Events[GET /api/events]
   Events -->|Authenticated SSE| Web
 ```
 
@@ -35,13 +35,13 @@ flowchart TD
 | sessions | token digest, user FK | Expiration, current short-lived chat context, choices and pending preview handle |
 | cart | user FK + dish ID | Quantity from 1 to 50. A zero edit deletes a row. |
 | previews | user FK, unique ID digest | One active snapshot, expiry and confirmation stage |
-| orders | order ID, indexed by user and creation time | Immutable item, price and address snapshot with mutable status |
+| orders | order ID, indexed by user and creation time | Immutable item, price and address snapshot, creation time and cancellation status |
 
 The chat context retains its active confirmation handle server-side so a later “yes” can use it. The preview table holds the digest. The handle never appears in Genie’s browser trace. External MCP clients receive the actual ID and are responsible for collecting the human’s approval.
 
 ## Checkout and concurrency
 
-1. A mutation runs under SQLite BEGIN IMMEDIATE. The service reconstructs the cart from authoritative dish IDs, validates each line and the total, then invalidates old approvals. A profile change also empties the cart.
+1. PostgreSQL mutations run on a single pooled connection. Each cart, preview, checkout, cancellation or profile change locks the owning user row with `SELECT ... FOR UPDATE` before reading state. Concurrent transactions for that user wait and then read the committed state under READ COMMITTED. Other users can proceed independently. Locally, a queue serializes access to one SQLite connection and writes use `BEGIN IMMEDIATE`. The service reconstructs the cart from authoritative dish IDs, validates each line and the total, then invalidates old approvals. A profile change also empties the cart.
 2. A preview binds a cryptographically random value to the user, address, cart, prices and expiration. Its default lifetime is five minutes. A later preview supersedes it.
 3. Genie only accepts an explicit, standalone affirmative when its session has a pending preview. A negative answer, new chat or unrelated turn drops chat approval. A random ID, another user’s ID or an expired preview fails at the commerce boundary.
 4. At placement the backend recomputes the snapshot inside the write transaction. For totals above ₹2,000 it rotates the first ID, returns placed=false and requires the second preview to be approved separately. Otherwise it inserts one order, deletes the cart and consumes approval before commit. Two simultaneous requests cannot both place an order.
@@ -58,8 +58,8 @@ The model can propose a search term, filters, quantity, ranking and browse, sele
 
 Search intersects the profile and requested filters, ranks restaurants by rating then ETA, and dishes by rating then price. Search shows a restaurant’s fastest qualifying ETA and the ETA of each returned dish. An order uses the maximum line prep time plus travel, assuming parallel preparation. Travel minutes are the ceiling of great-circle distance in kilometres divided by 25 km/h, multiplied by 60. Coordinates come from the profile. Text addresses default to a fixed city centre, without geocoding. No taxes or delivery charges are added. The dataset’s is_open flag is authoritative for reproducible tests.
 
-Status advances every STEP_SECONDS, default 20, through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Creation timestamps allow recovery after restart. Reads also reconcile the clock. Cancellation is allowed in the first two stages, and CANCELLED is terminal. A private SSE connection compares snapshots every 1.5 seconds and sends only changes plus heartbeats.
+Status advances every STEP_SECONDS, default 20, through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Every read derives progress from the creation timestamp. A sleeping service catches up after restart without a background polling job. Keep STEP_SECONDS stable across deployments. Cancellation is allowed in the first two stages, and CANCELLED is terminal. A private SSE connection compares snapshots every 1.5 seconds and sends only changes plus heartbeats.
 
 ## Trade-offs
 
-SQLite and an in-process simulator are appropriate for one demo instance and 3,000 dishes. A replicated deployment would need a shared transactional database, distributed session coordination and a durable status event channel. The local parser makes the demo reproducible at zero model cost, with less language coverage than a hosted planner. The optional provider can only propose search arguments. Model output, local parsing and client advice remain subordinate to the same backend policy.
+A configured DATABASE_URL selects PostgreSQL with up to five pooled connections per process. Tables and indexes are created on startup. The catalogue stays in memory. Per-user transactions do not span network calls to the planner or the MCP client. This keeps lock times short. SQLite remains convenient for offline use. Switching stores requires a separate import to preserve old records. Replication would require shared chat turn coordination and rate limiting. SSE polls only for connected clients, so large deployments would benefit from a shared status event channel. The local parser makes the demo reproducible at zero model cost, with less language coverage than a hosted planner. The optional provider can only propose search arguments. Model output, local parsing and client advice remain subordinate to the same backend policy.

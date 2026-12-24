@@ -1,11 +1,12 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { db, digest, profile, Rule } from "./db.ts";
+import { db } from "./storage.ts";
+import { digest, profile, Rule } from "./db.ts";
 import { numeric, parse } from "./intent.ts";
 import { history, type Preview, type Tool, type tools } from "./commerce.ts";
 import type { Reporter } from "./planner.ts";
 import type { Filters } from "./catalog.ts";
-type Output<K extends Tool> = ReturnType<(typeof tools)[K]["execute"]>;
+type Output<K extends Tool> = Awaited<ReturnType<(typeof tools)[K]["execute"]>>;
 type State = {
   approval?: string;
   filters?: Filters;
@@ -27,12 +28,13 @@ export async function turn(
   const key = digest(token);
   const state: State = JSON.parse(
     String(
-      db.prepare("SELECT conversation FROM sessions WHERE hash=?").get(key)
+      (await db.get("SELECT conversation FROM sessions WHERE hash=?", key))
         ?.conversation ?? "{}",
     ),
   );
-  function save(s: State) {
-    db.prepare("UPDATE sessions SET conversation=? WHERE hash=?").run(
+  async function save(s: State) {
+    await db.run(
+      "UPDATE sessions SET conversation=? WHERE hash=?",
       JSON.stringify(s),
       key,
     );
@@ -59,8 +61,8 @@ export async function turn(
       );
     return data as Output<K>;
   }
-  function show(c: Preview, second = false, f?: Filters) {
-    save({ approval: c.confirmation_id, filters: f });
+  async function show(c: Preview, second = false, f?: Filters) {
+    await save({ approval: c.confirmation_id, filters: f });
     const { confirmation_id, ...safe } = c;
     emit("preview", safe);
     return (
@@ -82,7 +84,7 @@ export async function turn(
     if (/^(yes|yes please|haan|ha|confirm|yes, place it)$/.test(t)) {
       if (!state.approval)
         return "I need to show you a current preview first. Would you like to review your cart?";
-      save({});
+      await save({});
       const result = await call("place_order", {
         confirmation_id: state.approval,
       });
@@ -90,13 +92,14 @@ export async function turn(
       emit("order", result);
       return "Order placed! I’ll keep you updated here.";
     }
-    save({ filters: state.filters });
+    await save({ filters: state.filters });
     if (/^(no|no thanks|stop|nahi|never mind|nope|cancel)$/.test(t))
       return "I haven’t placed an order. Your cart is unchanged.";
     if (/^(hi|hello|hey|namaste)$/.test(t))
       return "Hi! What are you craving today?";
     if (/\b(track|status|where is|cancel order|cancel my order)\b/.test(t)) {
-      const id = text.match(/TG-[\w-]+/)?.[0] ?? history(uid)[0]?.order_id;
+      const id =
+        text.match(/TG-[\w-]+/)?.[0] ?? (await history(uid))[0]?.order_id;
       if (!id) return "You don’t have an order yet.";
       const o = await call(
         t.includes("cancel") ? "cancel_order" : "track_order",
@@ -108,7 +111,7 @@ export async function turn(
       );
     }
     const cart = await call("view_cart");
-    const p = profile(uid);
+    const p = await profile(uid);
     if (/^(clear|empty)( my| the)? cart$/.test(t)) {
       if (cart.items.length)
         await call("add_to_cart", {
@@ -116,7 +119,7 @@ export async function turn(
           quantity: 0,
           mode: "replace_cart",
         });
-      save({});
+      await save({});
       return "Your cart is empty.";
     }
     if (
@@ -126,7 +129,7 @@ export async function turn(
     )
       return review(state.filters);
     if (/usual|reorder|order again/.test(t)) {
-      const last = history(uid).find((o) => o.status !== "CANCELLED");
+      const last = (await history(uid)).find((o) => o.status !== "CANCELLED");
       if (!last)
         return "There’s no past order to repeat. What should we start with?";
       if (cart.items.length) return "Please clear your cart before reordering.";
@@ -299,7 +302,7 @@ export async function turn(
       !t.includes("order")
     ) {
       emit("choices", options.slice(0, 4));
-      save({
+      await save({
         filters: f,
         quantity: qty,
         choice: options.slice(0, 4).map((d) => d.id),
