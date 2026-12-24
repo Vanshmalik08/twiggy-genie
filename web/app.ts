@@ -352,15 +352,36 @@ async function ask(text: string) {
   const trace = article.querySelector("details")!,
     choices = article.querySelector(".options")!,
     answer = article.querySelector("p")!;
+  let plannerLabel = "";
   let count = 0,
     review = false,
     order: Order | undefined;
   try {
     await events(await request("chat", { text }), (type, v) => {
-      if (type === "tool") {
-        count++;
+      if (type === "planner") {
+        plannerLabel =
+          v.source === "model" ? " · " + v.model : " · Local parser";
+        const line = document.createElement("div");
+        line.textContent =
+          v.source === "model"
+            ? "AI search plan · " +
+              v.model +
+              " · " +
+              v.ms +
+              " ms" +
+              (v.tokens ? " · " + v.tokens + " tokens" : "")
+            : "Local search plan" +
+              (v.reason === "unconfigured"
+                ? ""
+                : " · Model fallback (" + v.reason + ")");
+        trace.append(line);
+      }
+      if (type === "tool" || type === "planner") {
+        if (type === "tool") count++;
         trace.querySelector("summary")!.textContent =
-          count + " tool call" + (count === 1 ? "" : "s");
+          count + " tool call" + (count === 1 ? "" : "s") + plannerLabel;
+      }
+      if (type === "tool") {
         const line = document.createElement("div");
         line.textContent =
           (v.ok ? "✓ " : "× ") +
@@ -399,7 +420,8 @@ async function ask(text: string) {
     answer.textContent = (e as Error).message;
   } finally {
     if (!count) trace.remove();
-    for (const option of choices.querySelectorAll("button")) option.disabled = false;
+    for (const option of choices.querySelectorAll("button"))
+      option.disabled = false;
     busy = false;
     $<HTMLButtonElement>("#send").disabled = false;
     bottom();

@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
-export async function setup(port: number) {
+export async function setup(
+  port: number,
+  provider?: { url: string; key: string; model: string },
+) {
   const url = "http://127.0.0.1:" + port;
   const server = spawn(process.execPath, ["src/server.ts"], {
     stdio: "inherit",
@@ -10,7 +13,10 @@ export async function setup(port: number) {
       DB_PATH: ":memory:",
       STEP_SECONDS: "1",
       CONFIRM_SECONDS: port === 3191 ? "2" : "60",
-      LLM_API_KEY: "",
+      LLM_API_KEY: provider?.key ?? "",
+      LLM_MODEL: provider?.model,
+      LLM_URL: provider?.url,
+      LLM_REQUESTS_PER_MINUTE: "25",
     },
   });
   const stop = () => {
@@ -71,6 +77,7 @@ export async function setup(port: number) {
     return {
       text: get("text").join(""),
       tools: get("tool"),
+      planner: get("planner")[0],
       cart: get("done")[0],
       preview: get("preview")[0],
       order: get("order")[0],

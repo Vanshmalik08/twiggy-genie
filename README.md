@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[Live demo](https://twiggy-genie-pfu9.onrender.com/) · [Public repository](https://github.com/Vanshmalik08/twiggy-genie)
+
 A food ordering demo for six Indian cities. Genie and external assistants use the same eight tools over authenticated MCP Streamable HTTP. Orders are simulated. No payments or real deliveries occur.
 
 ## Run locally
@@ -23,6 +25,31 @@ Open [localhost:3000](http://localhost:3000). After editing the UI, run `npm run
 3. Reply “yes” to the latest preview. Track in chat or Orders. Cancel during the first two stages.
 4. For the high-value path, start with an empty cart, raise the budget to ₹5,000 and ask “order 10 masala dosa”. The first yes opens a second preview. Only the second yes places the order.
 5. Try “something nice”, “kuch teekha veg 300 ke andar” or “order my usual”. Use the microphone to dictate, review the transcript, then send. Speech output is in Account.
+
+## Enable model-assisted ordering
+
+The code supports OpenAI-compatible Chat Completions with required function calling. Local parsing stays available if the key is absent, a call times out, the provider rejects a request or the response fails validation. Only use a provider approved to process your users’ food requests. The selected utterance can include sensitive text such as allergies.
+
+For Groq, create a dedicated [API key](https://console.groq.com/keys). Set all three values together in the backend's Render **Environment** tab or a local ignored .env file. Keep credentials out of Git, screenshots and client code. Existing .env files do not inherit changes from .env.example.
+
+| Variable | Value |
+| --- | --- |
+| `LLM_API_KEY` | Private provider key |
+| `LLM_URL` | `https://api.groq.com/openai/v1/chat/completions` |
+| `LLM_MODEL` | `llama-3.3-70b-versatile` |
+| `LLM_REQUESTS_PER_MINUTE` | Optional per-process ceiling, default 15. Zero disables calls. |
+
+Save and redeploy. Set a provider-side spending limit before enabling calls on a public service. The app makes at most one model call per search turn. The local quota resets on restart and cannot guarantee a billing cap.
+
+Check the deployment from a machine running Node 24.
+
+```sh
+npm run verify:llm -- https://twiggy-genie-pfu9.onrender.com
+```
+
+For local testing, run `npm run dev` in one terminal and `npm run verify:llm` in another. The check creates a fresh evaluation user, requests dosa suggestions, validates the model event and real MCP search, checks the cart remains empty, and signs out. A fallback fails this check. In chat, expand the trace to see the model name, latency and token count when supplied. A local fallback shows a short reason. Missing planner events on a food search can indicate an older deployment.
+
+Model planning was exercised with Qwen3-0.6B over a local llama.cpp server. This is a compatibility check. Hosted provider access requires separate credentials. The 40-intent baseline is isolated from provider configuration to keep it reproducible.
 
 ## MCP contract
 
@@ -90,7 +117,7 @@ Each supplied intent gets a fresh user. Tests send text through the streaming ch
 ## Feature status and limits
 
 - **Commerce and security** — Signup, login, profile, cart, orders, cancellation and time-driven status simulation. One restaurant per cart. The hard profile cap applies to the total. Changing preferences clears the cart.
-- **Agent** — A local intent parser, multi-turn controller and official SDK client. Unknown phrases can optionally go to an OpenAI-compatible function-calling API via LLM_API_KEY, LLM_MODEL and LLM_URL. That provider receives the utterance. No live provider was exercised. Coverage is limited for arbitrary paraphrases, mixed dishes and complex negation.
+- **Agent** — A local intent parser, multi-turn controller and official SDK client. When configured, ordinary food searches use a validated model plan. The controller keeps approvals and direct cart commands local. Coverage is limited for arbitrary paraphrases, mixed dishes and complex negation.
 - **Streaming and memory** — SSE delivers tool events, short text chunks and order status changes. “My usual” repeats the last non-cancelled single-line order after rechecking the current profile. Multiple-item reorders prompt for a dish.
 - **Bonus** — Browser speech recognition with manual send, optional text-to-speech, and a small Hinglish vocabulary. Speech requires browser support and microphone permission, and may involve the browser vendor’s speech service. Group ordering and weather-based suggestions are out of scope for this version.
 - **Food safety** — Guardrails use supplied allergen, diet and Jain labels, plus selected ingredient checks. Data cannot certify cross-contact or missing ingredients. Use the demo for simulated orders only.
@@ -110,4 +137,4 @@ The source includes the original JSON seed from the [challenge archive](https://
 
 ## AI usage log
 
-OpenAI Codex assisted with dataset inspection, architecture, source and interface generation, original SVG artwork, tests, browser checks, evaluation and documentation. It used the supplied public intents for development and did not see hidden tests. No generated model output is trusted to authorize purchases. See [architecture](ARCHITECTURE.md) and [walkthrough](WALKTHROUGH.md) for decisions, limitations and demo prompts.
+OpenAI Codex assisted with dataset inspection, architecture, source and interface generation, original SVG artwork, tests, browser checks, evaluation, model integration and documentation. It used the supplied public intents for development and did not see hidden tests. No generated model output is trusted to authorize purchases. See [architecture](ARCHITECTURE.md) and [walkthrough](WALKTHROUGH.md) for decisions, limitations and demo prompts.

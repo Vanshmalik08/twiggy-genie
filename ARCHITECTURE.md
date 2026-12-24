@@ -5,7 +5,7 @@ One Node 24 service exposes three logical components. The HTTP boundary between 
 ```mermaid
 flowchart TD
   Web[Browser chat and cart] -->|POST /api/chat| Agent[Genie controller]
-  Agent -->|Optional unknown utterance| Model[Function-calling parser]
+  Agent -->|Optional search planning| Model[Function-calling parser]
   Agent -->|Official SDK client and bearer| MCP[POST /mcp]
   External[Inspector or external assistant] -->|Streamable HTTP and bearer| MCP
   MCP --> Tools[Typed commerce operations]
@@ -47,6 +47,12 @@ The chat context retains its active confirmation handle server-side so a later â
 4. At placement the backend recomputes the snapshot inside the write transaction. For totals above â‚¹2,000 it rotates the first ID, returns placed=false and requires the second preview to be approved separately. Otherwise it inserts one order, deletes the cart and consumes approval before commit. Two simultaneous requests cannot both place an order.
 
 The ID proves that a client obtained a current preview. A general MCP server cannot establish that a third-party client really asked a person. Real payments would warrant a separate trusted confirmation UI.
+
+## Search planning
+
+The controller handles confirmation, refusal, cart controls and order lifecycle commands before search planning. The local parser recognizes explicit constraints and blocks unsupported restrictions. On a food request the optional provider sees the current utterance and a single plan_search function. No session data, address fields, catalogue descriptions, prior tool output or checkout handles are appended. Never send secrets in chat.
+
+The model can propose a search term, filters, quantity, ranking and browse, select or clarify intent. A strict schema rejects unexpected fields or multiple calls. Server code preserves locally recognized items and quantities, takes stricter price and time ceilings, and unions allergen exclusions. Search suggestions are ranked within the returned matches. Failed calls fall back after at most eight seconds. A separate planner event reports the source without including model prose, keys or raw provider errors. Only MCP tools can change the cart or create orders.
 
 ## Ranking, ETA and lifecycle
 

@@ -3,6 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { db, digest, profile, Rule } from "./db.ts";
 import { numeric, parse } from "./intent.ts";
 import { history, type Preview, type Tool, type tools } from "./commerce.ts";
+import type { Reporter } from "./planner.ts";
 import type { Filters } from "./catalog.ts";
 type Output<K extends Tool> = ReturnType<(typeof tools)[K]["execute"]>;
 type State = {
@@ -196,24 +197,31 @@ export async function turn(
       });
       return c.items.length ? review(state.filters) : "Your cart is empty.";
     }
+    const report: Reporter = (event) => emit("planner", event);
+    let browse = false;
+    let sort: "fastest" | "cheapest" | "rating" | undefined;
     let f: Filters, qty: number;
     if (swap) {
       if (!target) return "Which dish should I swap?";
       const milder = /less spicy|milder|kam spicy/.test(t);
       if (milder && target.spice_level === 1)
         return "That dish is already at the mildest spice level.";
-      const replacement = await parse(t.split(/ for | with /).at(-1)!);
+      const replacement = milder
+        ? undefined
+        : await parse(t.split(/ for | with /).at(-1)!, report);
       f = {
         ...state.filters,
         query: undefined,
         min_spice: undefined,
-        ...(milder ? { max_spice: target.spice_level - 1 } : replacement.f),
+        ...(milder ? { max_spice: target.spice_level - 1 } : replacement?.f),
       };
-      if (!milder && (!replacement.f || !/(?: for | with )/.test(t)))
+      if (!milder && (!replacement?.f || !/(?: for | with )/.test(t)))
         return "What would you like instead?";
       qty = target.quantity;
     } else {
-      const parsed = await parse(text);
+      const parsed = await parse(text, report);
+      browse = parsed.browse ?? false;
+      sort = parsed.sort;
       if (!parsed.f) return parsed.question!;
       f = parsed.f;
       if (cart.items.length && state.filters) {
@@ -248,9 +256,25 @@ export async function turn(
       max_price: Math.max(0, Math.floor((cap - remaining) / qty)),
     };
     const result = await call("search_restaurants", search);
+    // Full-text restaurant search also matches outlet names. A dish request
+    // for dosa should never return a dessert from "Dosa Junction".
+    const term = f.query?.toLowerCase();
     const options = result.restaurants
-      .flatMap((r) => r.dishes.map((d) => ({ ...d, restaurant: r.name })))
+      .flatMap((r) =>
+        r.dishes
+          .filter(
+            (d) =>
+              !term ||
+              d.name.toLowerCase().includes(term) ||
+              r.cuisine.toLowerCase().includes(term),
+          )
+          .map((d) => ({ ...d, restaurant: r.name })),
+      )
       .filter((d) => !swap || d.id !== target?.id);
+    if (sort === "cheapest") options.sort((a, b) => a.price - b.price);
+    if (sort === "fastest")
+      options.sort((a, b) => a.eta_minutes - b.eta_minutes);
+    if (sort === "rating") options.sort((a, b) => b.rating - a.rating);
     if (!options.length) {
       const conflict =
         f.query &&
@@ -270,7 +294,8 @@ export async function turn(
       );
     }
     if (
-      /\b(show|find|list|suggest|options|recommend|browse|what)\b/.test(t) &&
+      (browse ||
+        /\b(show|find|list|suggest|options|recommend|browse|what)\b/.test(t)) &&
       !t.includes("order")
     ) {
       emit("choices", options.slice(0, 4));
